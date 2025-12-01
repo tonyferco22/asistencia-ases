@@ -1,272 +1,422 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Clock, Camera, Users, LogOut, Save, X, Eye, Lock, RefreshCw, Settings, Key, Download, FileSpreadsheet } from 'lucide-react';
+import React, { useState, useEffect, memo, useRef } from 'react';
 import { initializeApp } from 'firebase/app';
 import { getAuth, signInAnonymously, onAuthStateChanged } from 'firebase/auth';
 import { getFirestore, collection, addDoc, updateDoc, doc, onSnapshot, setDoc } from 'firebase/firestore';
 
-// --- TU CONFIGURACIÓN (REEMPLAZA ESTO) ---
+// ==========================================
+// 1. CONFIGURACIÓN (TUS CREDENCIALES)
+// ==========================================
+
+const LOGO_URL = "https://i.ibb.co/3YyjkRkh/Logo-Ases-ok-A41661620975817.png"; 
+
 const firebaseConfig = {
-  apiKey: "AIzaSyD.... (TU API KEY)",
-  authDomain: "tu-proyecto.firebaseapp.com",
-  projectId: "tu-proyecto",
-  storageBucket: "tu-proyecto.appspot.com",
-  messagingSenderId: "123456...",
-  appId: "1:123456..."
-};
-// ------------------------------------------
-
-// Inicializar Firebase
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
-// Usamos una colección fija para tu negocio
-const MAIN_COLLECTION = "gestion_asistencia"; 
-
-// --- ESTILOS SIMPLES (Para que funcione sin Tailwind complejo) ---
-const styles = {
-  container: { minHeight: '100vh', fontFamily: 'sans-serif', backgroundColor: '#f1f5f9', display: 'flex', flexDirection: 'column' },
-  card: { backgroundColor: 'white', borderRadius: '12px', padding: '20px', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)', marginBottom: '15px' },
-  input: { width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid #ccc', fontSize: '16px', marginBottom: '10px', boxSizing: 'border-box' },
-  btn: { width: '100%', padding: '12px', borderRadius: '8px', border: 'none', color: 'white', fontWeight: 'bold', cursor: 'pointer', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px' },
-  btnPrimary: { backgroundColor: '#2563eb' },
-  btnSuccess: { backgroundColor: '#16a34a' },
-  btnDanger: { backgroundColor: '#dc2626' },
-  btnSec: { backgroundColor: '#e2e8f0', color: '#334155' },
+  apiKey: "AIzaSyC4ZLVEbBMeF4y4oTnByiVB0XoRwwnkTC8",
+  authDomain: "asistencia---ases.firebaseapp.com",
+  projectId: "asistencia---ases",
+  storageBucket: "asistencia---ases.firebasestorage.app",
+  messagingSenderId: "808891101476",
+  appId: "1:808891101476:web:626c54fba6ecfc14a283b1"
 };
 
-// --- UTILIDAD COMPRESION ---
-const compressImage = (videoElement) => {
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    canvas.width = 320; canvas.height = 240;
-    ctx.drawImage(videoElement, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/jpeg', 0.6);
+// ==========================================
+// 2. INICIALIZACIÓN
+// ==========================================
+let app, auth, db;
+let firebaseError = null;
+
+try {
+  app = initializeApp(firebaseConfig);
+  auth = getAuth(app);
+  db = getFirestore(app);
+} catch (e) {
+  console.error("Error Firebase:", e);
+  firebaseError = e.message;
+}
+
+const appId = "educontrol-v3-final"; 
+
+// ==========================================
+// 3. ICONOS (SVG Manuales)
+// ==========================================
+const Icon = ({ path, className }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    {path}
+  </svg>
+);
+
+const Icons = {
+  Lock: (p) => <Icon {...p} className={`w-6 h-6 ${p.className}`} path={<><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></>} />,
+  User: (p) => <Icon {...p} className={`w-6 h-6 ${p.className}`} path={<><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></>} />,
+  Settings: (p) => <Icon {...p} className={`w-6 h-6 ${p.className}`} path={<><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></>} />,
+  LogOut: (p) => <Icon {...p} className={`w-6 h-6 ${p.className}`} path={<><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></>} />,
+  Camera: (p) => <Icon {...p} className={`w-6 h-6 ${p.className}`} path={<><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></>} />,
+  Clock: (p) => <Icon {...p} className={`w-6 h-6 ${p.className}`} path={<><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></>} />,
+  Shield: (p) => <Icon {...p} className={`w-6 h-6 ${p.className}`} path={<><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></>} />,
+  FileText: (p) => <Icon {...p} className={`w-6 h-6 ${p.className}`} path={<><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></>} />,
+  UserPlus: (p) => <Icon {...p} className={`w-6 h-6 ${p.className}`} path={<><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><line x1="20" y1="8" x2="20" y2="14"></line><line x1="23" y1="11" x2="17" y2="11"></line></>} />,
+  Eye: (p) => <Icon {...p} className={`w-6 h-6 ${p.className}`} path={<><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></>} />,
+  X: (p) => <Icon {...p} className={`w-6 h-6 ${p.className}`} path={<><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></>} />,
+  Refresh: (p) => <Icon {...p} className={`w-6 h-6 ${p.className}`} path={<><path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></>} />,
 };
 
-// --- PANTALLAS ---
+// ==========================================
+// 4. COMPONENTES DE PANTALLA
+// ==========================================
 
-const LoginScreen = ({ onLogin, onCancel, storedPassword }) => {
+const Card = ({ children, className = "" }) => (
+  <div className={`bg-white rounded-2xl shadow-xl border border-slate-100 ${className}`}>
+    {children}
+  </div>
+);
+
+const Button = ({ children, onClick, variant = "primary", className = "", disabled = false, type="button" }) => {
+  const styles = {
+    primary: "bg-blue-600 text-white hover:bg-blue-700 shadow-lg",
+    secondary: "bg-slate-100 text-slate-700 hover:bg-slate-200",
+    danger: "bg-red-50 text-red-600 hover:bg-red-100",
+    success: "bg-emerald-600 text-white hover:bg-emerald-700 shadow-lg",
+    excel: "bg-green-600 text-white hover:bg-green-700 shadow-lg"
+  };
+  return (
+    <button type={type} onClick={onClick} disabled={disabled} 
+      className={`rounded-xl font-bold transition-all duration-200 flex items-center justify-center gap-2 active:scale-95 px-6 py-3 ${styles[variant]} ${className}`}>
+      {children}
+    </button>
+  );
+};
+
+const LoginScreen = memo(({ onLogin, onCancel, storedPassword }) => {
   const [pass, setPass] = useState('');
-  
+  const [error, setError] = useState(false);
+
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (pass === (storedPassword || '1234')) onLogin();
-    else { alert("Clave incorrecta"); setPass(''); }
+    const validPass = storedPassword || '1234';
+    if (pass === validPass) onLogin();
+    else { setError(true); setPass(''); setTimeout(() => setError(false), 2000); }
   };
 
   return (
-    <div style={{...styles.container, justifyContent: 'center', alignItems: 'center', padding: '20px'}}>
-      <div style={{...styles.card, width: '100%', maxWidth: '400px', textAlign: 'center'}}>
-        <h2 style={{fontSize: '24px', marginBottom: '10px'}}>Acceso Gerencial</h2>
+    <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
+      <Card className="w-full max-w-sm p-8 text-center animate-in fade-in zoom-in duration-300">
+        <div className="mx-auto w-14 h-14 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mb-4">
+          <Icons.Lock className="w-7 h-7 text-white" />
+        </div>
+        <h2 className="text-2xl font-bold text-slate-800 mb-2">Acceso Gerencial</h2>
+        <p className="text-slate-500 mb-6 text-sm">Ingrese su clave de seguridad</p>
         <form onSubmit={handleSubmit}>
-          <input type="password" style={{...styles.input, textAlign: 'center', fontSize: '24px', letterSpacing: '5px'}} 
-            placeholder="••••" value={pass} onChange={e => setPass(e.target.value)} autoFocus />
-          <button style={{...styles.btn, ...styles.btnPrimary}}>INGRESAR</button>
-          <button type="button" onClick={onCancel} style={{marginTop: '15px', background:'none', border:'none', color:'#666', cursor:'pointer', textDecoration:'underline'}}>Volver</button>
+          <input type="password" autoFocus className={`w-full text-center text-3xl py-3 border-2 rounded-xl mb-4 outline-none transition-colors tracking-widest ${error ? 'border-red-300 bg-red-50' : 'border-slate-200 focus:border-blue-500'}`}
+            placeholder="••••" value={pass} onChange={e => setPass(e.target.value)} />
+          {error && <p className="text-red-500 text-sm mb-4 font-bold animate-pulse">Contraseña incorrecta</p>}
+          <Button type="submit" className="w-full">INGRESAR AL PANEL</Button>
+          <button type="button" onClick={onCancel} className="mt-6 text-slate-400 text-xs uppercase tracking-widest hover:text-slate-600">Volver al Kiosco</button>
         </form>
-      </div>
+      </Card>
     </div>
   );
-};
+});
 
 const KioskScreen = ({ employees, onRegister, onAdminRequest }) => {
   const [pin, setPin] = useState('');
   const [mode, setMode] = useState('pin'); 
   const [tempEmp, setTempEmp] = useState(null);
-  const [msg, setMsg] = useState(null);
-  const [time, setTime] = useState(new Date());
+  const [feedback, setFeedback] = useState(null);
+  const [currentTime, setCurrentTime] = useState(new Date());
   const videoRef = useRef(null);
-
-  useEffect(() => { const t = setInterval(() => setTime(new Date()), 1000); return () => clearInterval(t); }, []);
+  const [camError, setCamError] = useState(false);
 
   useEffect(() => {
+    const t = setInterval(() => setCurrentTime(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  useEffect(() => {
+    let stream = null;
     if (mode === 'camera') {
       navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } })
-        .then(s => { if(videoRef.current) videoRef.current.srcObject = s; });
+        .then(s => { stream = s; if(videoRef.current) videoRef.current.srcObject = s; })
+        .catch(() => setCamError(true));
     }
+    return () => { if(stream) stream.getTracks().forEach(t => t.stop()); };
   }, [mode]);
 
   const handlePin = (e) => {
     e.preventDefault();
     const found = employees.find(emp => emp.pin === pin);
     if (found) { setTempEmp(found); setMode('camera'); } 
-    else { alert("DNI no encontrado"); setPin(''); }
+    else { alert("DNI no encontrado. Intente nuevamente."); setPin(''); }
   };
 
   const handleCapture = async () => {
     let photo = null;
-    if (videoRef.current) photo = compressImage(videoRef.current);
-    const res = await onRegister(tempEmp, photo);
-    setMsg(res); setMode('result');
-    setTimeout(() => { setMode('pin'); setPin(''); setMsg(null); }, 4000);
+    if (!camError && videoRef.current) {
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = 320; canvas.height = 240;
+        ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
+        photo = canvas.toDataURL('image/jpeg', 0.6);
+    }
+    const result = await onRegister(tempEmp, photo);
+    setFeedback(result); setMode('result');
+    setTimeout(() => { setMode('pin'); setPin(''); setTempEmp(null); setFeedback(null); }, 4000);
   };
 
   if (mode === 'result') return (
-    <div style={{...styles.container, justifyContent:'center', alignItems:'center', background: msg.type==='bye'?'#4f46e5':msg.type==='warning'?'#f97316':'#16a34a', color:'white'}}>
-      <h1>{msg.msg}</h1><p>{msg.sub}</p>
+    <div className={`min-h-screen flex flex-col items-center justify-center p-6 text-white text-center animate-in fade-in duration-300 ${feedback.type === 'bye' ? 'bg-indigo-600' : feedback.type === 'warning' ? 'bg-orange-500' : 'bg-emerald-600'}`}>
+      <div className="bg-white/20 p-6 rounded-full mb-6 backdrop-blur-sm">
+        {feedback.type === 'bye' ? <Icons.LogOut className="w-16 h-16"/> : feedback.type === 'warning' ? <Icons.Clock className="w-16 h-16"/> : <Icons.Camera className="w-16 h-16"/>}
+      </div>
+      <h1 className="text-5xl font-bold mb-4">{feedback.msg}</h1>
+      <p className="text-2xl opacity-90">{feedback.sub}</p>
     </div>
   );
 
   if (mode === 'camera') return (
-    <div style={{...styles.container, background:'black', padding:'20px'}}>
-      <h2 style={{color:'white', textAlign:'center'}}>Hola, {tempEmp.name}</h2>
-      <div style={{flex:1, background:'#333', borderRadius:'12px', overflow:'hidden', position:'relative'}}>
-         <video ref={videoRef} autoPlay playsInline muted style={{width:'100%', height:'100%', objectFit:'cover', transform:'scaleX(-1)'}} />
+    <div className="min-h-screen bg-black flex flex-col p-6 animate-in slide-in-from-bottom duration-500">
+      <h2 className="text-white text-center text-2xl mb-4 font-light">Hola, <span className="font-bold">{tempEmp.name}</span></h2>
+      <div className="flex-1 bg-zinc-900 rounded-3xl overflow-hidden relative border border-zinc-800 shadow-2xl mb-6">
+          {camError ? <div className="flex items-center justify-center h-full text-zinc-500 flex-col gap-4"><Icons.Camera className="w-16 h-16"/><p>Cámara no detectada</p></div> : <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover transform scale-x-[-1]" />}
       </div>
-      <div style={{display:'flex', gap:'10px', marginTop:'20px'}}>
-        <button onClick={() => setMode('pin')} style={{...styles.btn, ...styles.btnSec}}>Cancelar</button>
-        <button onClick={handleCapture} style={{...styles.btn, ...styles.btnSuccess}}><Camera /> MARCAR</button>
+      <div className="flex gap-4">
+        <Button variant="secondary" className="flex-1 py-6 text-xl" onClick={() => setMode('pin')}>Cancelar</Button>
+        <Button variant="success" className="flex-1 py-6 text-xl" onClick={handleCapture}><Icons.Camera className="mr-2 w-6 h-6"/> CONFIRMAR</Button>
       </div>
     </div>
   );
 
   return (
-    <div style={{...styles.container, justifyContent:'center', alignItems:'center', background:'#0f172a', padding:'20px'}}>
-      <div style={{textAlign:'center', color:'white', marginBottom:'40px'}}>
-        <div style={{fontSize:'60px', fontWeight:'bold', fontFamily:'monospace'}}>
-            {time.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}
+    <div className="min-h-screen bg-[#0f172a] flex flex-col items-center justify-center p-6 relative overflow-hidden">
+      <div className="absolute top-0 left-0 w-full h-full overflow-hidden pointer-events-none opacity-20">
+        <div className="absolute top-[-10%] right-[-10%] w-[500px] h-[500px] bg-blue-600 rounded-full blur-[120px]"></div>
+        <div className="absolute bottom-[-10%] left-[-10%] w-[500px] h-[500px] bg-indigo-600 rounded-full blur-[120px]"></div>
+      </div>
+
+      <div className="w-full max-w-md z-10 flex flex-col items-center flex-1 justify-center min-h-[600px]">
+        <div className="mb-6 animate-in fade-in zoom-in duration-700">
+             <img src={LOGO_URL} alt="Logo ASES" className="h-20 object-contain drop-shadow-2xl" />
         </div>
-        <p style={{letterSpacing:'2px', textTransform:'uppercase', fontSize:'12px', color:'#94a3b8'}}>Sistema Biometrico Activo</p>
+
+        <div className="text-center text-white mb-10">
+          <div className="text-[5.5rem] leading-none font-black tracking-tighter font-mono tabular-nums text-transparent bg-clip-text bg-gradient-to-b from-white to-slate-400 drop-shadow-lg">
+            {currentTime.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}
+          </div>
+          <p className="text-blue-300/80 uppercase tracking-[0.2em] text-xs font-medium mt-2">Sistema Biométrico Online</p>
+        </div>
+        
+        <Card className="p-8 bg-white/95 backdrop-blur-xl border-white/20 shadow-2xl w-full transform transition-all hover:scale-[1.02]">
+          <form onSubmit={handlePin}>
+            <label className="text-xs font-bold text-slate-400 uppercase mb-3 block tracking-wider">Ingresa tu DNI</label>
+            <input type="tel" value={pin} onChange={e => setPin(e.target.value)} autoFocus
+              className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl py-4 text-center text-3xl font-bold tracking-[0.5em] outline-none focus:border-blue-500 focus:bg-white transition-all mb-6 text-slate-800 placeholder-slate-300"
+              placeholder="••••••" />
+            <Button type="submit" className="w-full py-4 text-lg shadow-blue-500/30">CONTINUAR</Button>
+          </form>
+        </Card>
+
+        <button onClick={onAdminRequest} className="mt-12 group flex items-center gap-3 px-5 py-2 rounded-full border border-white/5 bg-white/5 hover:bg-white/10 hover:border-white/20 transition-all cursor-pointer">
+          <div className="bg-slate-700 p-1.5 rounded-full text-slate-300 group-hover:text-white transition-colors"><Icons.Settings className="w-4 h-4" /></div>
+          <span className="text-slate-400 text-xs font-medium tracking-widest group-hover:text-white transition-colors">ADMINISTRAR</span>
+        </button>
       </div>
-      <div style={{...styles.card, width:'100%', maxWidth:'400px'}}>
-        <form onSubmit={handlePin}>
-          <label style={{display:'block', fontSize:'12px', fontWeight:'bold', color:'#94a3b8', marginBottom:'5px'}}>INGRESA DNI</label>
-          <input type="tel" value={pin} onChange={e => setPin(e.target.value)} autoFocus style={{...styles.input, textAlign:'center', fontSize:'32px', letterSpacing:'5px', fontWeight:'bold'}} placeholder="••••••" />
-          <button style={{...styles.btn, ...styles.btnPrimary}}>CONTINUAR</button>
-        </form>
-      </div>
-      <button onClick={onAdminRequest} style={{marginTop:'40px', background:'none', border:'none', color:'#475569', fontSize:'12px', cursor:'pointer'}}>Configuración</button>
     </div>
   );
 };
 
-const AdminScreen = ({ employees, logs, onAdd, onDelete, onExit, passData, onPassUpdate }) => {
+const AdminScreen = ({ employees, logs, onAddEmployee, onDeleteEmployee, onExit, onUpdatePassword, currentPassword }) => {
   const [tab, setTab] = useState('logs');
   const [newEmp, setNewEmp] = useState({ name: '', pin: '', role: '', schedule: '09:00' });
   const [newPass, setNewPass] = useState('');
-  
+  const [confirmPass, setConfirmPass] = useState('');
+  const [preview, setPreview] = useState(null);
+
   const downloadReport = () => {
-    const headers = ["ID,Nombre,Fecha,Entrada,Salida,Horas,Estado"];
-    const rows = logs.map(l => `${l.employeeId},"${l.employeeName}",${new Date(l.entryTime).toLocaleDateString()},${new Date(l.entryTime).toLocaleTimeString()},${l.exitTime?new Date(l.exitTime).toLocaleTimeString():'En curso'},${(l.duration||0).toString().replace('.',',')},${l.isLate?'TARDE':'PUNTUAL'}`);
-    const blob = new Blob(["\ufeff" + [headers, ...rows].join("\n")], { type: 'text/csv;charset=utf-8;' });
+    const headers = ["ID Empleado", "Nombre", "Cargo", "Fecha", "Hora Entrada", "Hora Salida", "Horas Trabajadas", "Estado"];
+    const rows = logs.map(log => {
+      const entry = new Date(log.entryTime);
+      const exit = log.exitTime ? new Date(log.exitTime) : null;
+      const empData = employees.find(e => e.pin === log.employeeId);
+      const role = empData ? empData.role : "Personal";
+      return [`'${log.employeeId}`, `"${log.employeeName}"`, `"${role}"`, entry.toLocaleDateString(), entry.toLocaleTimeString(), exit ? exit.toLocaleTimeString() : "En curso", (log.duration || 0).toString().replace('.', ','), log.isLate ? "TARDE" : "PUNTUAL"].join(",");
+    });
+    const csvContent = [headers.join(","), ...rows].join("\n");
+    const blob = new Blob(["\ufeff" + csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = `Reporte_${new Date().toISOString().slice(0,10)}.csv`;
+    link.download = `Asistencia_${new Date().toISOString().slice(0,10)}.csv`;
     link.click();
   };
 
+  const handlePassChange = () => {
+    if (newPass.length < 4 || newPass !== confirmPass) return alert("Contraseñas no válidas");
+    onUpdatePassword(newPass); setNewPass(''); setConfirmPass(''); alert("Contraseña actualizada");
+  };
+
+  const handleAdd = () => {
+    if (!newEmp.name || !newEmp.pin) return alert("Complete los datos");
+    onAddEmployee(newEmp); setNewEmp({ name: '', pin: '', role: '', schedule: '09:00' }); alert("Guardado");
+  };
+
   return (
-    <div style={styles.container}>
-      <div style={{background:'white', padding:'15px', borderBottom:'1px solid #ddd', display:'flex', justifyContent:'space-between', alignItems:'center'}}>
-        <h2 style={{margin:0, fontSize:'18px'}}>Panel Gerencial</h2>
-        <button onClick={onExit} style={{...styles.btn, ...styles.btnSec, width:'auto', padding:'8px 15px'}}>Salir</button>
-      </div>
-      <div style={{padding:'15px', maxWidth:'1000px', margin:'0 auto', width:'100%', boxSizing:'border-box'}}>
-        <div style={{display:'flex', gap:'10px', marginBottom:'20px'}}>
-            <button onClick={() => setTab('logs')} style={{...styles.btn, ...(tab==='logs'?styles.btnPrimary:styles.btnSec)}}>Reportes</button>
-            <button onClick={() => setTab('employees')} style={{...styles.btn, ...(tab==='employees'?styles.btnPrimary:styles.btnSec)}}>Empleados</button>
-            <button onClick={() => setTab('security')} style={{...styles.btn, ...(tab==='security'?styles.btnPrimary:styles.btnSec)}}>Seguridad</button>
+    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+      <header className="bg-white border-b px-6 py-4 flex justify-between items-center sticky top-0 z-20 shadow-sm">
+        <div className="flex items-center gap-3">
+          <div className="bg-blue-600 p-2 rounded-lg text-white shadow-lg shadow-blue-500/30"><Icons.User className="w-5 h-5"/></div>
+          <div><h1 className="font-bold text-slate-800 text-lg leading-tight">Panel Gerencial</h1><p className="text-xs text-slate-400">Sistema de Control</p></div>
+        </div>
+        <Button variant="secondary" onClick={onExit} className="text-sm py-2 px-4"><Icons.LogOut className="w-4 h-4"/> Salir</Button>
+      </header>
+
+      <div className="flex-1 max-w-7xl mx-auto w-full p-4 md:p-8 grid grid-cols-1 lg:grid-cols-4 gap-8">
+        <div className="lg:col-span-1 space-y-2">
+          {['logs', 'employees', 'settings'].map(t => (
+            <button key={t} onClick={() => setTab(t)} className={`w-full text-left p-4 rounded-xl font-medium transition-all flex items-center gap-3 ${tab===t ? 'bg-white text-blue-600 shadow-md border border-blue-100' : 'text-slate-500 hover:bg-white hover:text-slate-700'}`}>
+              {t === 'logs' && <><Icons.FileText className="w-5 h-5"/> Reportes</>}
+              {t === 'employees' && <><Icons.UserPlus className="w-5 h-5"/> Empleados</>}
+              {t === 'settings' && <><Icons.Shield className="w-5 h-5"/> Seguridad</>}
+            </button>
+          ))}
         </div>
 
-        {tab === 'security' && (
-            <div style={styles.card}>
-                <h3>Cambiar Contraseña</h3>
-                <input type="password" placeholder="Nueva clave" value={newPass} onChange={e=>setNewPass(e.target.value)} style={styles.input} />
-                <button onClick={()=>{if(newPass.length>3){onPassUpdate(newPass); alert('Actualizada'); setNewPass('')}else alert('Mínimo 4 caracteres')}} style={{...styles.btn, ...styles.btnPrimary}}>Actualizar</button>
-            </div>
-        )}
+        <div className="lg:col-span-3">
+          {tab === 'settings' && (
+            <Card className="p-8 max-w-md mx-auto">
+              <h3 className="font-bold text-xl mb-6 flex items-center gap-2 text-slate-800"><Icons.Settings className="w-6 h-6 text-blue-500"/> Cambiar Contraseña</h3>
+              <div className="space-y-4">
+                <input type="password" value={newPass} onChange={e => setNewPass(e.target.value)} className="w-full border p-3 rounded-lg" placeholder="Nueva contraseña" />
+                <input type="password" value={confirmPass} onChange={e => setConfirmPass(e.target.value)} className="w-full border p-3 rounded-lg" placeholder="Confirmar contraseña" />
+                <Button onClick={handlePassChange} className="w-full mt-2">Actualizar</Button>
+              </div>
+            </Card>
+          )}
 
-        {tab === 'employees' && (
-            <div>
-                <div style={styles.card}>
-                    <h3>Nuevo Empleado</h3>
-                    <input placeholder="Nombre" value={newEmp.name} onChange={e=>setNewEmp({...newEmp, name:e.target.value})} style={styles.input} />
-                    <div style={{display:'flex', gap:'10px'}}>
-                        <input placeholder="DNI" value={newEmp.pin} onChange={e=>setNewEmp({...newEmp, pin:e.target.value})} style={styles.input} />
-                        <input type="time" value={newEmp.schedule} onChange={e=>setNewEmp({...newEmp, schedule:e.target.value})} style={styles.input} />
-                    </div>
-                    <button onClick={()=>{if(newEmp.name && newEmp.pin){onAdd(newEmp); alert('Guardado'); setNewEmp({name:'', pin:'', role:'', schedule:'09:00'})}else alert('Faltan datos')}} style={{...styles.btn, ...styles.btnPrimary}}>Guardar</button>
+          {tab === 'employees' && (
+            <div className="space-y-8">
+              <Card className="p-6">
+                <h3 className="font-bold text-lg mb-6 flex items-center gap-2"><Icons.UserPlus className="w-5 h-5 text-blue-500"/> Registrar Nuevo Personal</h3>
+                <div className="grid gap-6 md:grid-cols-2">
+                  <input className="w-full border p-3 rounded-lg" value={newEmp.name} onChange={e => setNewEmp({...newEmp, name: e.target.value})} placeholder="Nombre Completo" />
+                  <input className="w-full border p-3 rounded-lg" value={newEmp.pin} onChange={e => setNewEmp({...newEmp, pin: e.target.value})} placeholder="DNI (Acceso)" />
+                  <input type="time" className="w-full border p-3 rounded-lg" value={newEmp.schedule} onChange={e => setNewEmp({...newEmp, schedule: e.target.value})} />
+                  <input className="w-full border p-3 rounded-lg" value={newEmp.role} onChange={e => setNewEmp({...newEmp, role: e.target.value})} placeholder="Cargo" />
                 </div>
-                {employees.map(e => (
-                    <div key={e.id} style={{...styles.card, padding:'10px', display:'flex', justifyContent:'space-between', alignItems:'center'}}>
-                        <div><strong>{e.name}</strong><br/><span style={{fontSize:'12px', color:'#666'}}>DNI: {e.pin} | Hora: {e.schedule}</span></div>
-                        <button onClick={()=>alert('Use la consola Firebase para borrar')} style={{border:'none', background:'none', color:'red', cursor:'pointer'}}><X/></button>
-                    </div>
+                <div className="mt-6 flex justify-end"><Button onClick={handleAdd}>Guardar</Button></div>
+              </Card>
+              <div className="grid gap-3">
+                {employees.map(emp => (
+                  <div key={emp.id} className="bg-white p-4 rounded-xl border border-slate-100 flex justify-between items-center shadow-sm">
+                    <div><div className="font-bold text-slate-800 text-lg">{emp.name}</div><div className="text-xs text-slate-500 mt-1 flex gap-2 items-center"><span className="bg-slate-100 px-2 py-1 rounded font-mono">DNI: {emp.pin}</span><span className="bg-blue-50 text-blue-600 px-2 py-1 rounded flex items-center gap-1">{emp.schedule}</span></div></div>
+                    <button onClick={() => onDeleteEmployee(emp.id)} className="text-slate-300 hover:text-red-500 p-2"><Icons.X className="w-5 h-5"/></button>
+                  </div>
                 ))}
+              </div>
             </div>
-        )}
+          )}
 
-        {tab === 'logs' && (
-            <div>
-                <button onClick={downloadReport} style={{...styles.btn, ...styles.btnSuccess, marginBottom:'15px'}}><FileSpreadsheet/> Descargar Excel</button>
-                {logs.map(l => (
-                    <div key={l.id} style={{...styles.card, borderLeft: `5px solid ${l.isLate?'orange':'green'}`}}>
-                        <strong>{l.employeeName}</strong>
-                        <div style={{fontSize:'12px', color:'#666'}}>{new Date(l.entryTime).toLocaleDateString()}</div>
-                        <div style={{marginTop:'5px', fontFamily:'monospace'}}>
-                            IN: {new Date(l.entryTime).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}
-                            {l.exitTime && ` | OUT: ${new Date(l.exitTime).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}`}
-                        </div>
-                        {l.entryPhoto && <button onClick={()=>window.open(l.entryPhoto)} style={{marginTop:'10px', padding:'5px', fontSize:'10px', border:'1px solid #ccc', borderRadius:'4px', cursor:'pointer'}}>Ver Foto</button>}
+          {tab === 'logs' && (
+             <div className="space-y-6">
+               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-indigo-600 p-6 rounded-2xl shadow-lg text-white mb-6">
+                   <div><h3 className="font-bold text-xl">Registro de Asistencia</h3></div>
+                   <Button variant="success" onClick={downloadReport} className="text-sm py-2 px-4 bg-white text-indigo-700 hover:bg-indigo-50 shadow-none mt-4 sm:mt-0"><Icons.FileText className="w-4 h-4 text-indigo-600 mr-2"/> Descargar Excel</Button>
+               </div>
+               <div className="grid gap-4">
+               {logs.map(log => (
+                 <Card key={log.id} className={`p-0 overflow-hidden flex flex-col sm:flex-row ${log.isLate ? 'border-l-8 border-l-orange-400' : 'border-l-8 border-l-emerald-500'}`}>
+                    <div className="p-5 flex-1">
+                      <div className="flex justify-between items-start">
+                        <div><div className="font-bold text-slate-800 text-lg">{log.employeeName}</div><div className="text-xs text-slate-400 mt-1">{new Date(log.entryTime).toLocaleDateString()}</div></div>
+                        {log.isLate && <span className="bg-orange-100 text-orange-700 text-xs font-bold px-2 py-1 rounded uppercase">Tarde</span>}
+                      </div>
+                      <div className="grid grid-cols-2 gap-4 mt-4">
+                        <div className="bg-slate-50 p-2 rounded border border-slate-100"><span className="text-xs text-slate-400 uppercase font-bold block">Entrada</span><span className="text-emerald-600 font-mono font-bold text-lg">{new Date(log.entryTime).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</span></div>
+                        <div className="bg-slate-50 p-2 rounded border border-slate-100"><span className="text-xs text-slate-400 uppercase font-bold block">Salida</span><span className="text-slate-700 font-mono font-bold text-lg">{log.exitTime ? new Date(log.exitTime).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : '--:--'}</span></div>
+                      </div>
                     </div>
-                ))}
-            </div>
-        )}
+                    <div className="bg-slate-50 p-4 border-l border-slate-100 flex sm:flex-col gap-2 justify-center items-center">
+                        {log.entryPhoto && <button onClick={() => setPreview(log.entryPhoto)} className="w-full py-2 px-4 bg-white border border-slate-200 rounded text-xs font-medium text-slate-600 hover:border-blue-400 hover:text-blue-500 transition-colors flex items-center justify-center gap-2"><Icons.Eye className="w-4 h-4"/> Entrada</button>}
+                        {log.exitPhoto && <button onClick={() => setPreview(log.exitPhoto)} className="w-full py-2 px-4 bg-white border border-slate-200 rounded text-xs font-medium text-slate-600 hover:border-blue-400 hover:text-blue-500 transition-colors flex items-center justify-center gap-2"><Icons.Eye className="w-4 h-4"/> Salida</button>}
+                    </div>
+                 </Card>
+               ))}
+               </div>
+             </div>
+          )}
+        </div>
       </div>
+      {preview && <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setPreview(null)}><img src={preview} className="max-w-full max-h-[85vh] rounded-lg shadow-2xl border-4 border-white" /><button className="absolute top-6 right-6 text-white/50 hover:text-white transition-colors"><Icons.X className="w-10 h-10"/></button></div>}
     </div>
   );
 };
 
+// --- APP PRINCIPAL ---
 export default function App() {
-  const [view, setView] = useState('kiosk');
   const [user, setUser] = useState(null);
+  const [view, setView] = useState('kiosk'); 
   const [employees, setEmployees] = useState([]);
   const [logs, setLogs] = useState([]);
-  const [config, setConfig] = useState({ password: '1234' });
+  const [adminConfig, setAdminConfig] = useState({ password: '1234' });
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    signInAnonymously(auth);
-    onAuthStateChanged(auth, setUser);
+    if (!app) return;
+    const initAuth = async () => { try { await signInAnonymously(auth); } catch(e) { console.error(e); } };
+    initAuth();
+    const unsubscribe = onAuthStateChanged(auth, setUser);
+    return () => unsubscribe();
   }, []);
 
   useEffect(() => {
-    if(!user) return;
-    // Escuchar Empleados
-    onSnapshot(collection(db, MAIN_COLLECTION, 'data', 'employees'), s => setEmployees(s.docs.map(d=>({id:d.id, ...d.data()}))));
-    // Escuchar Logs
-    onSnapshot(collection(db, MAIN_COLLECTION, 'data', 'logs'), s => {
-        const d = s.docs.map(doc=>({id:doc.id, ...doc.data()}));
-        d.sort((a,b)=>new Date(b.entryTime)-new Date(a.entryTime));
-        setLogs(d);
+    if (!user || !db) return;
+    const empRef = collection(db, 'employees');
+    const logRef = collection(db, 'logs');
+    const configDoc = doc(db, 'config', 'settings');
+
+    const unsubEmp = onSnapshot(empRef, (snap) => setEmployees(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+    const unsubLog = onSnapshot(logRef, (snap) => {
+      const data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      data.sort((a, b) => new Date(b.entryTime) - new Date(a.entryTime));
+      setLogs(data);
     });
-    // Config
-    onSnapshot(doc(db, MAIN_COLLECTION, 'config'), s => { if(s.exists()) setConfig(s.data()); else setDoc(doc(db, MAIN_COLLECTION, 'config'), {password:'1234'}); });
+    const unsubConfig = onSnapshot(configDoc, (snap) => {
+      if(snap.exists()) setAdminConfig(snap.data());
+      else setDoc(configDoc, { password: '1234' }); 
+      setLoading(false);
+    });
+    return () => { unsubEmp(); unsubLog(); unsubConfig(); };
   }, [user]);
 
-  const handleReg = async (emp, photo) => {
+  const handleRegister = async (employee, photo) => {
     const now = new Date();
-    const active = logs.find(l => l.employeeId === emp.pin && !l.exitTime && (now - new Date(l.entryTime)) < 64800000);
-    const ref = collection(db, MAIN_COLLECTION, 'data', 'logs');
-    
-    if(active) {
-        const dur = ((now - new Date(active.entryTime))/3600000).toFixed(2);
-        await updateDoc(doc(db, MAIN_COLLECTION, 'data', 'logs', active.id), { exitTime: now.toISOString(), duration: dur, exitPhoto: photo });
-        return { type:'bye', msg:`Adiós, ${emp.name}`, sub:`Horas: ${dur}` };
+    const limit = 18 * 60 * 60 * 1000;
+    const activeLog = logs.find(l => l.employeeId === employee.pin && !l.exitTime && (now - new Date(l.entryTime)) < limit);
+    const logsCollection = collection(db, 'logs');
+
+    if (activeLog) {
+      const entryTime = new Date(activeLog.entryTime);
+      const duration = ((now - entryTime) / (1000 * 60 * 60)).toFixed(2);
+      await updateDoc(doc(db, 'logs', activeLog.id), { exitTime: now.toISOString(), duration, exitPhoto: photo });
+      return { type: 'bye', msg: `¡Hasta mañana, ${employee.name.split(' ')[0]}!`, sub: `Horas: ${duration}` };
     } else {
-        const isLate = checkLate(now, emp.schedule);
-        await addDoc(ref, { employeeId: emp.pin, employeeName: emp.name, entryTime: now.toISOString(), exitTime: null, entryPhoto: photo, scheduleRef: emp.schedule, isLate, duration: 0 });
-        return { type: isLate?'warning':'success', msg: isLate?'Entrada Tarde':'Bienvenido', sub: 'Éxito' };
+      const isLate = checkLate(now, employee.schedule);
+      await addDoc(logsCollection, { employeeId: employee.pin, employeeName: employee.name, role: employee.role, entryTime: now.toISOString(), exitTime: null, entryPhoto: photo, scheduleRef: employee.schedule, isLate, duration: 0 });
+      return { type: isLate ? 'warning' : 'success', msg: isLate ? 'Registrado' : '¡Bienvenido!', sub: 'Registro exitoso' };
     }
   };
 
-  const checkLate = (date, sch) => {
-      if(!sch) return false;
-      const [h,m] = sch.split(':');
-      const l = new Date(date); l.setHours(h, parseInt(m)+5, 0);
-      return date > l;
+  const checkLate = (date, schedule) => {
+    if (!schedule) return false;
+    const [h, m] = schedule.split(':').map(Number);
+    const limit = new Date(date);
+    limit.setHours(h, m + 5, 0); 
+    return date > limit;
   };
 
-  if (view === 'login') return <LoginScreen onLogin={()=>setView('admin')} onCancel={()=>setView('kiosk')} storedPassword={config.password} />;
-  if (view === 'admin') return <AdminScreen employees={employees} logs={logs} onAdd={e=>addDoc(collection(db, MAIN_COLLECTION, 'data', 'employees'), e)} onExit={()=>setView('kiosk')} passData={config} onPassUpdate={p=>setDoc(doc(db, MAIN_COLLECTION, 'config'), {password:p})} onDelete={()=>{}} />;
-  return <KioskScreen employees={employees} onRegister={handleReg} onAdminRequest={()=>setView('login')} />;
+  const updateAdminPassword = async (newPass) => { await setDoc(doc(db, 'config', 'settings'), { password: newPass }); };
+  const addEmployee = async (emp) => { try { await addDoc(collection(db, 'employees'), emp); } catch (e) { alert("Error al guardar."); } };
+  const deleteEmployee = async (id) => alert("Función de borrado simulada.");
+
+  if (firebaseError) return <div className="min-h-screen bg-red-900 flex flex-col items-center justify-center text-white p-8 text-center"><h1 className="text-2xl font-bold">Error de Conexión</h1><p>{firebaseError}</p></div>;
+  if (loading) return <div className="min-h-screen bg-slate-900 flex items-center justify-center text-slate-400 font-mono uppercase tracking-widest"><Icons.Refresh className="animate-spin mr-3 w-6 h-6"/> Cargando sistema...</div>;
+  if (view === 'login') return <LoginScreen onLogin={() => setView('admin')} onCancel={() => setView('kiosk')} storedPassword={adminConfig.password} />;
+  if (view === 'admin') return <AdminScreen employees={employees} logs={logs} onAddEmployee={addEmployee} onDeleteEmployee={deleteEmployee} onExit={() => setView('kiosk')} onUpdatePassword={updateAdminPassword} currentPassword={adminConfig.password} />;
+  return <KioskScreen employees={employees} onRegister={handleRegister} onAdminRequest={() => setView('login')} />;
 }
