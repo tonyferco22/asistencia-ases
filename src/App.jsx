@@ -1,14 +1,15 @@
 import React, { useState, useEffect, memo, useRef } from 'react';
 import { initializeApp } from 'firebase/app';
 import { getAuth, signInAnonymously, onAuthStateChanged } from 'firebase/auth';
-import { getFirestore, collection, addDoc, updateDoc, doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { getFirestore, collection, addDoc, updateDoc, doc, onSnapshot, setDoc, deleteDoc, getDocs } from 'firebase/firestore';
 
 // ==========================================
-// 1. CONFIGURACIÓN (TUS CREDENCIALES)
+// 1. CONFIGURACIÓN
 // ==========================================
 
 const LOGO_URL = "https://i.ibb.co/3YyjkRkh/Logo-Ases-ok-A41661620975817.png"; 
 
+// TUS CREDENCIALES
 const firebaseConfig = {
   apiKey: "AIzaSyC4ZLVEbBMeF4y4oTnByiVB0XoRwwnkTC8",
   authDomain: "asistencia---ases.firebaseapp.com",
@@ -18,25 +19,13 @@ const firebaseConfig = {
   appId: "1:808891101476:web:626c54fba6ecfc14a283b1"
 };
 
-// ==========================================
-// 2. INICIALIZACIÓN
-// ==========================================
-let app, auth, db;
-let firebaseError = null;
-
-try {
-  app = initializeApp(firebaseConfig);
-  auth = getAuth(app);
-  db = getFirestore(app);
-} catch (e) {
-  console.error("Error Firebase:", e);
-  firebaseError = e.message;
-}
-
-const appId = "educontrol-v3-final"; 
+// Inicialización de Firebase
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
 
 // ==========================================
-// 3. ICONOS (SVG Manuales)
+// 2. ICONOS (SVG Manuales - Sin errores)
 // ==========================================
 const Icon = ({ path, className }) => (
   <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -57,12 +46,10 @@ const Icons = {
   Eye: (p) => <Icon {...p} className={`w-6 h-6 ${p.className}`} path={<><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></>} />,
   X: (p) => <Icon {...p} className={`w-6 h-6 ${p.className}`} path={<><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></>} />,
   Refresh: (p) => <Icon {...p} className={`w-6 h-6 ${p.className}`} path={<><path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></>} />,
+  Trash: (p) => <Icon {...p} className={`w-6 h-6 ${p.className}`} path={<><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></>} />,
 };
 
-// ==========================================
-// 4. COMPONENTES DE PANTALLA
-// ==========================================
-
+// --- UTILIDADES ---
 const Card = ({ children, className = "" }) => (
   <div className={`bg-white rounded-2xl shadow-xl border border-slate-100 ${className}`}>
     {children}
@@ -84,6 +71,17 @@ const Button = ({ children, onClick, variant = "primary", className = "", disabl
     </button>
   );
 };
+
+const compressImage = (videoElement) => {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = 320; 
+    canvas.height = 240;
+    ctx.drawImage(videoElement, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.6);
+};
+
+// --- PANTALLAS ---
 
 const LoginScreen = memo(({ onLogin, onCancel, storedPassword }) => {
   const [pass, setPass] = useState('');
@@ -116,7 +114,7 @@ const LoginScreen = memo(({ onLogin, onCancel, storedPassword }) => {
   );
 });
 
-const KioskScreen = ({ employees, onRegister, onAdminRequest }) => {
+const KioskScreen = ({ employees, onRegister, onAdminRequest, status }) => {
   const [pin, setPin] = useState('');
   const [mode, setMode] = useState('pin'); 
   const [tempEmp, setTempEmp] = useState(null);
@@ -149,13 +147,7 @@ const KioskScreen = ({ employees, onRegister, onAdminRequest }) => {
 
   const handleCapture = async () => {
     let photo = null;
-    if (!camError && videoRef.current) {
-        const canvas = document.createElement('canvas');
-        const ctx = canvas.getContext('2d');
-        canvas.width = 320; canvas.height = 240;
-        ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
-        photo = canvas.toDataURL('image/jpeg', 0.6);
-    }
+    if (!camError && videoRef.current) photo = compressImage(videoRef.current);
     const result = await onRegister(tempEmp, photo);
     setFeedback(result); setMode('result');
     setTimeout(() => { setMode('pin'); setPin(''); setTempEmp(null); setFeedback(null); }, 4000);
@@ -185,6 +177,7 @@ const KioskScreen = ({ employees, onRegister, onAdminRequest }) => {
   );
 
   return (
+    // DISEÑO: FONDO AZUL OSCURO, LOGO PEQUEÑO, RELOJ GRANDE
     <div className="min-h-screen bg-[#0f172a] flex flex-col items-center justify-center p-6 relative overflow-hidden">
       <div className="absolute top-0 left-0 w-full h-full overflow-hidden pointer-events-none opacity-20">
         <div className="absolute top-[-10%] right-[-10%] w-[500px] h-[500px] bg-blue-600 rounded-full blur-[120px]"></div>
@@ -192,10 +185,12 @@ const KioskScreen = ({ employees, onRegister, onAdminRequest }) => {
       </div>
 
       <div className="w-full max-w-md z-10 flex flex-col items-center flex-1 justify-center min-h-[600px]">
+        {/* LOGO REDUCIDO */}
         <div className="mb-6 animate-in fade-in zoom-in duration-700">
              <img src={LOGO_URL} alt="Logo ASES" className="h-20 object-contain drop-shadow-2xl" />
         </div>
 
+        {/* RELOJ GIGANTE */}
         <div className="text-center text-white mb-10">
           <div className="text-[5.5rem] leading-none font-black tracking-tighter font-mono tabular-nums text-transparent bg-clip-text bg-gradient-to-b from-white to-slate-400 drop-shadow-lg">
             {currentTime.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}
@@ -213,16 +208,24 @@ const KioskScreen = ({ employees, onRegister, onAdminRequest }) => {
           </form>
         </Card>
 
+        {/* BOTÓN ADMIN SIEMPRE VISIBLE */}
         <button onClick={onAdminRequest} className="mt-12 group flex items-center gap-3 px-5 py-2 rounded-full border border-white/5 bg-white/5 hover:bg-white/10 hover:border-white/20 transition-all cursor-pointer">
           <div className="bg-slate-700 p-1.5 rounded-full text-slate-300 group-hover:text-white transition-colors"><Icons.Settings className="w-4 h-4" /></div>
           <span className="text-slate-400 text-xs font-medium tracking-widest group-hover:text-white transition-colors">ADMINISTRAR</span>
         </button>
       </div>
+
+      {/* ESTADO CONEXIÓN */}
+      <div className="absolute bottom-4 right-4 flex items-center gap-2">
+          <div className={`w-3 h-3 rounded-full ${status === 'online' ? 'bg-emerald-500 shadow-[0_0_10px_#10b981]' : 'bg-red-500'}`}></div>
+          <span className="text-xs text-white/30 font-mono">{status === 'online' ? 'CONECTADO' : 'OFFLINE'}</span>
+      </div>
     </div>
   );
 };
 
-const AdminScreen = ({ employees, logs, onAddEmployee, onDeleteEmployee, onExit, onUpdatePassword, currentPassword }) => {
+// 3. ADMIN SCREEN
+const AdminScreen = ({ employees, logs, onAddEmployee, onDeleteEmployee, onDeleteLog, onExit, onUpdatePassword, currentPassword, onClearLogs }) => {
   const [tab, setTab] = useState('logs');
   const [newEmp, setNewEmp] = useState({ name: '', pin: '', role: '', schedule: '09:00' });
   const [newPass, setNewPass] = useState('');
@@ -234,16 +237,30 @@ const AdminScreen = ({ employees, logs, onAddEmployee, onDeleteEmployee, onExit,
     const rows = logs.map(log => {
       const entry = new Date(log.entryTime);
       const exit = log.exitTime ? new Date(log.exitTime) : null;
+      // Buscamos el cargo si no está en el log
       const empData = employees.find(e => e.pin === log.employeeId);
-      const role = empData ? empData.role : "Personal";
-      return [`'${log.employeeId}`, `"${log.employeeName}"`, `"${role}"`, entry.toLocaleDateString(), entry.toLocaleTimeString(), exit ? exit.toLocaleTimeString() : "En curso", (log.duration || 0).toString().replace('.', ','), log.isLate ? "TARDE" : "PUNTUAL"].join(",");
+      const role = log.role || (empData ? empData.role : "Personal");
+
+      return [
+        `'${log.employeeId}`, // Comilla para forzar texto en Excel
+        `"${log.employeeName}"`,
+        `"${role}"`,
+        entry.toLocaleDateString(),
+        entry.toLocaleTimeString(),
+        exit ? exit.toLocaleTimeString() : "En curso",
+        (log.duration || 0).toString().replace('.', ','),
+        log.isLate ? "TARDE" : "PUNTUAL"
+      ].join(",");
     });
     const csvContent = [headers.join(","), ...rows].join("\n");
     const blob = new Blob(["\ufeff" + csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = `Asistencia_${new Date().toISOString().slice(0,10)}.csv`;
+    const url = URL.createObjectURL(blob);
+    link.setAttribute("href", url);
+    link.setAttribute("download", `Asistencia_${new Date().toISOString().slice(0,10)}.csv`);
+    document.body.appendChild(link);
     link.click();
+    document.body.removeChild(link);
   };
 
   const handlePassChange = () => {
@@ -280,11 +297,21 @@ const AdminScreen = ({ employees, logs, onAddEmployee, onDeleteEmployee, onExit,
         <div className="lg:col-span-3">
           {tab === 'settings' && (
             <Card className="p-8 max-w-md mx-auto">
-              <h3 className="font-bold text-xl mb-6 flex items-center gap-2 text-slate-800"><Icons.Settings className="w-6 h-6 text-blue-500"/> Cambiar Contraseña</h3>
-              <div className="space-y-4">
+              <h3 className="font-bold text-xl mb-6 flex items-center gap-2 text-slate-800"><Icons.Settings className="w-6 h-6 text-blue-500"/> Configuración</h3>
+              <div className="bg-blue-50 p-4 rounded-lg mb-6 border border-blue-100">
+                <p className="text-xs text-blue-600 uppercase font-bold mb-1">Clave Actual</p>
+                <p className="font-mono text-lg text-slate-700">{currentPassword || '1234'}</p>
+              </div>
+              <div className="space-y-4 mb-8">
+                <h4 className="font-bold text-sm text-slate-600">Cambiar Contraseña</h4>
                 <input type="password" value={newPass} onChange={e => setNewPass(e.target.value)} className="w-full border p-3 rounded-lg" placeholder="Nueva contraseña" />
                 <input type="password" value={confirmPass} onChange={e => setConfirmPass(e.target.value)} className="w-full border p-3 rounded-lg" placeholder="Confirmar contraseña" />
                 <Button onClick={handlePassChange} className="w-full mt-2">Actualizar</Button>
+              </div>
+              
+              <div className="border-t pt-6">
+                <h4 className="font-bold text-sm text-red-600 mb-2">Zona de Peligro</h4>
+                <Button variant="danger" onClick={onClearLogs} className="w-full py-2 text-sm"><Icons.Trash className="w-4 h-4"/> Borrar TODO el Historial</Button>
               </div>
             </Card>
           )}
@@ -324,7 +351,13 @@ const AdminScreen = ({ employees, logs, onAddEmployee, onDeleteEmployee, onExit,
                     <div className="p-5 flex-1">
                       <div className="flex justify-between items-start">
                         <div><div className="font-bold text-slate-800 text-lg">{log.employeeName}</div><div className="text-xs text-slate-400 mt-1">{new Date(log.entryTime).toLocaleDateString()}</div></div>
-                        {log.isLate && <span className="bg-orange-100 text-orange-700 text-xs font-bold px-2 py-1 rounded uppercase">Tarde</span>}
+                        <div className="flex gap-2">
+                            {log.isLate && <span className="bg-orange-100 text-orange-700 text-xs font-bold px-2 py-1 rounded uppercase">Tarde</span>}
+                            {/* BOTÓN ELIMINAR INDIVIDUAL */}
+                            <button onClick={() => onDeleteLog(log.id)} className="text-slate-300 hover:text-red-500 transition-colors" title="Borrar este registro">
+                                <Icons.Trash className="w-5 h-5"/>
+                            </button>
+                        </div>
                       </div>
                       <div className="grid grid-cols-2 gap-4 mt-4">
                         <div className="bg-slate-50 p-2 rounded border border-slate-100"><span className="text-xs text-slate-400 uppercase font-bold block">Entrada</span><span className="text-emerald-600 font-mono font-bold text-lg">{new Date(log.entryTime).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</span></div>
@@ -355,32 +388,50 @@ export default function App() {
   const [logs, setLogs] = useState([]);
   const [adminConfig, setAdminConfig] = useState({ password: '1234' });
   const [loading, setLoading] = useState(true);
+  const [connStatus, setConnStatus] = useState('offline');
 
+  // AUTH
   useEffect(() => {
     if (!app) return;
-    const initAuth = async () => { try { await signInAnonymously(auth); } catch(e) { console.error(e); } };
+    const initAuth = async () => {
+      try {
+        await signInAnonymously(auth);
+      } catch (e) {
+        console.error("Auth Error:", e);
+      }
+    };
     initAuth();
-    const unsubscribe = onAuthStateChanged(auth, setUser);
+    const unsubscribe = onAuthStateChanged(auth, (u) => {
+      setUser(u);
+      setConnStatus(u ? 'online' : 'offline');
+    });
     return () => unsubscribe();
   }, []);
 
+  // DATA LISTENERS
   useEffect(() => {
     if (!user || !db) return;
+    
+    // USAMOS COLECCIONES RAÍZ SIMPLES
     const empRef = collection(db, 'employees');
-    const logRef = collection(db, 'logs');
-    const configDoc = doc(db, 'config', 'settings');
+    const unsubEmp = onSnapshot(empRef, (snap) => {
+      setEmployees(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    }, (err) => console.error("Error empleados:", err));
 
-    const unsubEmp = onSnapshot(empRef, (snap) => setEmployees(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+    const logRef = collection(db, 'logs');
     const unsubLog = onSnapshot(logRef, (snap) => {
       const data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       data.sort((a, b) => new Date(b.entryTime) - new Date(a.entryTime));
       setLogs(data);
-    });
+    }, (err) => console.error("Error logs:", err));
+
+    const configDoc = doc(db, 'config', 'settings');
     const unsubConfig = onSnapshot(configDoc, (snap) => {
       if(snap.exists()) setAdminConfig(snap.data());
       else setDoc(configDoc, { password: '1234' }); 
       setLoading(false);
     });
+    
     return () => { unsubEmp(); unsubLog(); unsubConfig(); };
   }, [user]);
 
@@ -390,15 +441,32 @@ export default function App() {
     const activeLog = logs.find(l => l.employeeId === employee.pin && !l.exitTime && (now - new Date(l.entryTime)) < limit);
     const logsCollection = collection(db, 'logs');
 
-    if (activeLog) {
-      const entryTime = new Date(activeLog.entryTime);
-      const duration = ((now - entryTime) / (1000 * 60 * 60)).toFixed(2);
-      await updateDoc(doc(db, 'logs', activeLog.id), { exitTime: now.toISOString(), duration, exitPhoto: photo });
-      return { type: 'bye', msg: `¡Hasta mañana, ${employee.name.split(' ')[0]}!`, sub: `Horas: ${duration}` };
-    } else {
-      const isLate = checkLate(now, employee.schedule);
-      await addDoc(logsCollection, { employeeId: employee.pin, employeeName: employee.name, role: employee.role, entryTime: now.toISOString(), exitTime: null, entryPhoto: photo, scheduleRef: employee.schedule, isLate, duration: 0 });
-      return { type: isLate ? 'warning' : 'success', msg: isLate ? 'Registrado' : '¡Bienvenido!', sub: 'Registro exitoso' };
+    try {
+      if (activeLog) {
+        const entryTime = new Date(activeLog.entryTime);
+        const duration = ((now - entryTime) / (1000 * 60 * 60)).toFixed(2);
+        await updateDoc(doc(db, 'logs', activeLog.id), {
+          exitTime: now.toISOString(), duration, exitPhoto: photo
+        });
+        return { type: 'bye', msg: `¡Hasta mañana, ${employee.name.split(' ')[0]}!`, sub: `Horas trabajadas: ${duration}` };
+      } else {
+        const isLate = checkLate(now, employee.schedule);
+        await addDoc(logsCollection, {
+          employeeId: employee.pin, 
+          employeeName: employee.name, 
+          role: employee.role,
+          entryTime: now.toISOString(),
+          exitTime: null, 
+          entryPhoto: photo, 
+          scheduleRef: employee.schedule, 
+          isLate, 
+          duration: 0
+        });
+        return { type: isLate ? 'warning' : 'success', msg: isLate ? 'Entrada Registrada (TARDE)' : '¡Bienvenido!', sub: 'Registro exitoso' };
+      }
+    } catch (e) {
+      console.error("Error guardando:", e);
+      return { type: 'warning', msg: 'Error de Red', sub: 'Revisa tu conexión a internet' };
     }
   };
 
@@ -410,13 +478,39 @@ export default function App() {
     return date > limit;
   };
 
-  const updateAdminPassword = async (newPass) => { await setDoc(doc(db, 'config', 'settings'), { password: newPass }); };
-  const addEmployee = async (emp) => { try { await addDoc(collection(db, 'employees'), emp); } catch (e) { alert("Error al guardar."); } };
-  const deleteEmployee = async (id) => alert("Función de borrado simulada.");
+  const updateAdminPassword = async (newPass) => {
+    await setDoc(doc(db, 'config', 'settings'), { password: newPass });
+  };
 
-  if (firebaseError) return <div className="min-h-screen bg-red-900 flex flex-col items-center justify-center text-white p-8 text-center"><h1 className="text-2xl font-bold">Error de Conexión</h1><p>{firebaseError}</p></div>;
+  const addEmployee = async (emp) => {
+    try {
+      await addDoc(collection(db, 'employees'), emp);
+    } catch (e) {
+      alert("Error al guardar: Revisa los permisos en Firebase Console (Reglas)");
+    }
+  };
+  
+  const deleteEmployee = async (id) => {
+      if(confirm("¿Eliminar empleado?")) await deleteDoc(doc(db, 'employees', id));
+  };
+
+  const deleteLog = async (id) => {
+      if(confirm("¿Eliminar este registro específico?")) await deleteDoc(doc(db, 'logs', id));
+  };
+
+  const clearAllLogs = async () => {
+      if(confirm("¡ATENCIÓN! ¿Borrar TODO el historial?")) {
+          const q = collection(db, 'logs');
+          const snapshot = await getDocs(q);
+          snapshot.forEach(async (docSnapshot) => await deleteDoc(doc(db, 'logs', docSnapshot.id)));
+      }
+  }
+
   if (loading) return <div className="min-h-screen bg-slate-900 flex items-center justify-center text-slate-400 font-mono uppercase tracking-widest"><Icons.Refresh className="animate-spin mr-3 w-6 h-6"/> Cargando sistema...</div>;
+  
   if (view === 'login') return <LoginScreen onLogin={() => setView('admin')} onCancel={() => setView('kiosk')} storedPassword={adminConfig.password} />;
-  if (view === 'admin') return <AdminScreen employees={employees} logs={logs} onAddEmployee={addEmployee} onDeleteEmployee={deleteEmployee} onExit={() => setView('kiosk')} onUpdatePassword={updateAdminPassword} currentPassword={adminConfig.password} />;
-  return <KioskScreen employees={employees} onRegister={handleRegister} onAdminRequest={() => setView('login')} />;
+  
+  if (view === 'admin') return <AdminScreen employees={employees} logs={logs} onAddEmployee={addEmployee} onDeleteEmployee={deleteEmployee} onDeleteLog={deleteLog} onExit={() => setView('kiosk')} onUpdatePassword={updateAdminPassword} currentPassword={adminConfig.password} onClearLogs={clearAllLogs} />;
+  
+  return <KioskScreen employees={employees} onRegister={handleRegister} onAdminRequest={() => setView('login')} status={connStatus} />;
 }
